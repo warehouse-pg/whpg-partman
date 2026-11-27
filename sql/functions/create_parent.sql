@@ -177,7 +177,9 @@ IF p_type = 'native' THEN
     IF p_template_table IS NULL THEN
         v_template_schema := '@extschema@';
         v_template_tablename := @extschema@.check_name_length('template_'||v_parent_schema||'_'||v_parent_tablename);
-        EXECUTE format('CREATE TABLE IF NOT EXISTS %I.%I (LIKE %I.%I)', '@extschema@', v_template_tablename, v_parent_schema, v_parent_tablename);
+        -- WHPG: give the template the parent's access method, reloptions and column encodings, as the children
+        -- get, so that reloptions set on the template are applied to new children of the same access method.
+        EXECUTE format('CREATE TABLE IF NOT EXISTS %I.%I (LIKE %I.%I INCLUDING AM INCLUDING RELOPT INCLUDING ENCODING)', '@extschema@', v_template_tablename, v_parent_schema, v_parent_tablename);
 
         SELECT pg_get_userbyid(c.relowner) INTO v_parent_owner 
         FROM pg_catalog.pg_class c
@@ -742,7 +744,9 @@ IF p_type = 'native' AND current_setting('server_version_num')::int >= 110000 TH
     */
 
     -- Same INCLUDING list is used in create_partition_*(). INDEXES is handled when partition is attached if it's supported.
-    v_sql := v_sql || format(' TABLE %I.%I (LIKE %I.%I INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING STORAGE INCLUDING COMMENTS '
+    -- WHPG: a table created with LIKE gets default_table_access_method (heap), not the parent's, so also
+    -- copy the access method, reloptions and column encodings to keep AO/AOCO storage on children.
+    v_sql := v_sql || format(' TABLE %I.%I (LIKE %I.%I INCLUDING DEFAULTS INCLUDING CONSTRAINTS INCLUDING STORAGE INCLUDING COMMENTS INCLUDING AM INCLUDING RELOPT INCLUDING ENCODING '
         , v_parent_schema, v_default_partition, v_parent_schema, v_parent_tablename);
     IF current_setting('server_version_num')::int >= 120000 THEN
         v_sql := v_sql || ' INCLUDING GENERATED ';

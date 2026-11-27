@@ -3,6 +3,8 @@ CREATE FUNCTION @extschema@.inherit_template_properties (p_parent_table text, p_
     AS $$
 DECLARE
 
+v_child_amname          name;
+v_child_oid             oid;
 v_child_relkind         char;
 v_child_schema          text;
 v_child_tablename       text;
@@ -14,8 +16,9 @@ v_inherit_fk            boolean;
 v_parent_index_list     record;
 v_parent_oid            oid;
 v_parent_table          text;
-v_relopt                record;
+v_relopts               text;
 v_sql                   text;
+v_template_amname       name;
 v_template_oid          oid;
 v_template_schemaname   text;
 v_template_table        text;
@@ -215,19 +218,42 @@ ELSIF v_template_unlogged = 'p' AND v_child_unlogged = 'u'  THEN
     EXECUTE v_sql;     
 END IF;
 
--- Relation options are not being inherited for PG <= 13
-FOR v_relopt IN
-    SELECT unnest(reloptions) as value
-    FROM pg_catalog.pg_class
-    WHERE oid = v_template_oid
-LOOP
+-- WHPG: heap and append-optimized tables do not accept each other's reloptions (e.g. fillfactor, blocksize),
+-- so only apply the template's reloptions to a child with the same access method, and only those the child
+-- does not already have from the parent through LIKE ... INCLUDING RELOPT. The template can have a different
+-- access method than the child when it was given with p_template_table, or created by an older version
+-- with default_table_access_method.
+SELECT c.oid, a.amname INTO v_child_oid, v_child_amname
+FROM pg_catalog.pg_class c
+JOIN pg_catalog.pg_namespace n ON c.relnamespace = n.oid
+JOIN pg_catalog.pg_am a ON c.relam = a.oid
+WHERE n.nspname = v_child_schema::name
+AND c.relname = v_child_tablename::name;
+
+SELECT a.amname INTO v_template_amname
+FROM pg_catalog.pg_class c
+JOIN pg_catalog.pg_am a ON c.relam = a.oid
+WHERE c.oid = v_template_oid;
+
+SELECT string_agg(t.value, ', ') INTO v_relopts
+FROM pg_catalog.pg_class c, unnest(c.reloptions) AS t(value)
+WHERE c.oid = v_template_oid
+AND t.value <> ALL (COALESCE((SELECT reloptions FROM pg_catalog.pg_class WHERE oid = v_child_oid), '{}'));
+
+IF v_relopts IS NOT NULL AND v_child_amname = v_template_amname THEN
+    -- Relation options are not being inherited for PG <= 13
+    -- WHPG: set them in one statement, since append-optimized options are checked together
+    -- (e.g. compresslevel=0 is only valid with compresstype=none)
     v_sql := format('ALTER TABLE %I.%I SET (%s)'
                     , v_child_schema
                     , v_child_tablename
-                    , v_relopt.value);
+                    , v_relopts);
     RAISE DEBUG 'inherit_template_properties: Set relopts: %', v_sql;
     EXECUTE v_sql;
-END LOOP;
+ELSIF v_relopts IS NOT NULL THEN
+    RAISE NOTICE 'Reloptions of template table % (%) not applied to child table %.% (%): %'
+        , v_template_table, v_template_amname, v_child_schema, v_child_tablename, v_child_amname, v_relopts;
+END IF;
 RETURN true;
 
 END
