@@ -54,8 +54,9 @@ in `test/README_test.md`; the essentials:
   - `test/test_manual/`, `test/test_nonsuperuser/`, `test/test_no_search_path/`, `test/test_tablespace/` —
     scenario-specific setups, read each file before running.
   - `test/not_working_yet/` — known-broken/in-progress tests, not expected to pass.
-- CI (`.github/workflows/ci.yml`) runs this matrix against PostgreSQL 14–18 using `pgxn/pgxn-tools`,
-  installing into the `partman` schema and running `pg_prove` over the top-level `test` folder only.
+- CI for this fork lives in `EnterpriseDB/whpg-extensions-packaging` (`pg_partman-release.yaml`): it builds
+  the rpm against WarehousePG, installs into the `partman` schema and runs `pg_prove` over the top-level
+  `test` folder only. Upstream's GitHub workflows (PostgreSQL 14–18 matrix, PGXN release) are removed here.
 
 ## Architecture
 
