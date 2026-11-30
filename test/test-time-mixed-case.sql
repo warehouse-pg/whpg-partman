@@ -22,8 +22,10 @@ INSERT INTO "Partman_Test"."FK_Test_Reference" VALUES ('stuff');
 
 CREATE TABLE "Partman_Test"."Time_Taptest_Table" ("Col1" int, "Col2" text default 'stuff', "Col3" timestamptz NOT NULL DEFAULT now()) PARTITION BY RANGE ("Col3");
 CREATE TABLE "Partman_Test"."Undo_Taptest" (LIKE "Partman_Test"."Time_Taptest_Table" INCLUDING ALL);
-GRANT SELECT,INSERT,UPDATE ON "Partman_Test"."Time_Taptest_Table" TO "Partman_Basic";
-GRANT ALL ON "Partman_Test"."Time_Taptest_Table" TO "Partman_Revoke";
+-- WHPG: GRANT/REVOKE on a partitioned table also applies to its existing child tables.
+--       ONLY keeps it on the parent, which is what the privilege checks in this test expect.
+GRANT SELECT,INSERT,UPDATE ON ONLY "Partman_Test"."Time_Taptest_Table" TO "Partman_Basic";
+GRANT ALL ON ONLY "Partman_Test"."Time_Taptest_Table" TO "Partman_Revoke";
 ALTER TABLE "Partman_Test"."Time_Taptest_Table" OWNER TO "Partman_Owner";
 
 SELECT create_partition('Partman_Test.Time_Taptest_Table', 'Col3', '1 day');
@@ -165,7 +167,7 @@ SELECT results_eq('SELECT count(*)::int FROM "Partman_Test"."Time_Taptest_Table"
 SELECT results_eq('SELECT count(*)::int FROM "Partman_Test"."Time_Taptest_Table_p'||to_char(CURRENT_TIMESTAMP, 'YYYYMMDD')||'"',
     ARRAY[10], 'Check count from Time_Taptest_Table_p'||to_char(CURRENT_TIMESTAMP, 'YYYYMMDD'));
 
-REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON "Partman_Test"."Time_Taptest_Table" FROM "Partman_Revoke";
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON ONLY "Partman_Test"."Time_Taptest_Table" FROM "Partman_Revoke";
 INSERT INTO "Partman_Test"."Time_Taptest_Table" ("Col1", "Col3") VALUES (generate_series(11,20), CURRENT_TIMESTAMP + '1 day'::interval);
 INSERT INTO "Partman_Test"."Time_Taptest_Table" ("Col1", "Col3") VALUES (generate_series(21,25), CURRENT_TIMESTAMP + '2 days'::interval);
 INSERT INTO "Partman_Test"."Time_Taptest_Table" ("Col1", "Col3") VALUES (generate_series(26,30), CURRENT_TIMESTAMP + '3 days'::interval);
@@ -266,8 +268,8 @@ ARRAY['SELECT','INSERT','UPDATE'],
 SELECT table_privs_are('Partman_Test', 'Time_Taptest_Table_p'||to_char(CURRENT_TIMESTAMP+'5 days'::interval, 'YYYYMMDD'), 'Partman_Revoke',
     ARRAY['SELECT'], 'Check Partman_Revoke privileges of Time_Taptest_Table_p'||to_char(CURRENT_TIMESTAMP+'5 days'::interval, 'YYYYMMDD'));
 
-GRANT DELETE ON "Partman_Test"."Time_Taptest_Table" TO "Partman_Basic";
-REVOKE ALL ON "Partman_Test"."Time_Taptest_Table" FROM "Partman_Revoke";
+GRANT DELETE ON ONLY "Partman_Test"."Time_Taptest_Table" TO "Partman_Basic";
+REVOKE ALL ON ONLY "Partman_Test"."Time_Taptest_Table" FROM "Partman_Revoke";
 
 ALTER TABLE "Partman_Test"."Time_Taptest_Table" OWNER TO "Partman_Owner";
 

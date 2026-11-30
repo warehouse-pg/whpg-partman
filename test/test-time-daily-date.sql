@@ -33,8 +33,10 @@ ALTER TABLE partman_test.time_taptest_table
     ALTER COLUMN col1 SET STATISTICS 1000,
     ALTER COLUMN col2 SET STATISTICS 0;
 CREATE TABLE partman_test.undo_taptest (LIKE partman_test.time_taptest_table INCLUDING ALL);
-GRANT SELECT,INSERT,UPDATE ON partman_test.time_taptest_table TO partman_basic;
-GRANT ALL ON partman_test.time_taptest_table TO partman_revoke;
+-- WHPG: GRANT/REVOKE on a partitioned table also applies to its existing child tables.
+--       ONLY keeps it on the parent, which is what the privilege checks in this test expect.
+GRANT SELECT,INSERT,UPDATE ON ONLY partman_test.time_taptest_table TO partman_basic;
+GRANT ALL ON ONLY partman_test.time_taptest_table TO partman_revoke;
 ALTER TABLE partman_test.time_taptest_table OWNER TO partman_owner;
 
 SELECT create_partition('partman_test.time_taptest_table', 'col3', '1 day');
@@ -171,7 +173,7 @@ SELECT results_eq('SELECT count(*)::int FROM partman_test.time_taptest_table', A
 SELECT results_eq('SELECT count(*)::int FROM partman_test.time_taptest_table_p'||to_char(CURRENT_DATE, 'YYYYMMDD'),
     ARRAY[10], 'Check count from time_taptest_table_p'||to_char(CURRENT_DATE, 'YYYYMMDD'));
 
-REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON partman_test.time_taptest_table FROM partman_revoke;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON ONLY partman_test.time_taptest_table FROM partman_revoke;
 INSERT INTO partman_test.time_taptest_table (col1, col3) VALUES (generate_series(11,20), CURRENT_DATE + 1);
 INSERT INTO partman_test.time_taptest_table (col1, col3) VALUES (generate_series(21,25), CURRENT_DATE + 2);
 INSERT INTO partman_test.time_taptest_table (col1, col3) VALUES (generate_series(26,30), CURRENT_DATE + 3);
@@ -285,8 +287,8 @@ ARRAY['SELECT','INSERT','UPDATE'],
 SELECT table_privs_are('partman_test', 'time_taptest_table_p'||to_char(CURRENT_DATE + 5, 'YYYYMMDD'), 'partman_revoke',
     ARRAY['SELECT'], 'Check partman_revoke privileges of time_taptest_table_p'||to_char(CURRENT_DATE + 5, 'YYYYMMDD'));
 
-GRANT DELETE ON partman_test.time_taptest_table TO partman_basic;
-REVOKE ALL ON partman_test.time_taptest_table FROM partman_revoke;
+GRANT DELETE ON ONLY partman_test.time_taptest_table TO partman_basic;
+REVOKE ALL ON ONLY partman_test.time_taptest_table FROM partman_revoke;
 
 ALTER TABLE partman_test.time_taptest_table OWNER TO partman_owner;
 

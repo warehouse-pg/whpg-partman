@@ -33,8 +33,10 @@ CREATE TABLE partman_test.id_taptest_table
         , CONSTRAINT test_native_fk FOREIGN KEY (col2) REFERENCES partman_test.fk_test_reference(col2) )
     PARTITION BY RANGE (col1);
 CREATE TABLE partman_test.undo_taptest (LIKE partman_test.id_taptest_table INCLUDING ALL);
-GRANT SELECT,INSERT,UPDATE ON partman_test.id_taptest_table TO partman_basic, PUBLIC;
-GRANT ALL ON partman_test.id_taptest_table TO partman_revoke;
+-- WHPG: GRANT/REVOKE on a partitioned table also applies to its existing child tables.
+--       ONLY keeps it on the parent, which is what the privilege checks in this test expect.
+GRANT SELECT,INSERT,UPDATE ON ONLY partman_test.id_taptest_table TO partman_basic, PUBLIC;
+GRANT ALL ON ONLY partman_test.id_taptest_table TO partman_revoke;
 -- Template table
 CREATE UNLOGGED TABLE partman_test.template_id_taptest_table (LIKE partman_test.id_taptest_table);
 
@@ -44,7 +46,8 @@ CREATE INDEX ON partman_test.id_taptest_table (col3);
 CREATE INDEX ON partman_test.template_id_taptest_table (col3);
 
 -- Regular unique indexes do not work on native if the partition key isn't included
-CREATE UNIQUE INDEX ON partman_test.template_id_taptest_table (col4);
+-- WHPG: a UNIQUE index must contain all columns of the table's distribution key (col1)
+CREATE UNIQUE INDEX ON partman_test.template_id_taptest_table (col1, col4);
 
 SELECT create_partition('partman_test.id_taptest_table', 'col1', '10', p_jobmon := false, p_start_partition := '3000000000', p_template_table := 'partman_test.template_id_taptest_table');
 UPDATE part_config SET inherit_privileges = TRUE;
@@ -71,12 +74,12 @@ SELECT col_is_fk('partman_test', 'id_taptest_table_p3000000020', 'col2', 'Check 
 SELECT col_is_fk('partman_test', 'id_taptest_table_p3000000030', 'col2', 'Check that foreign key was inherited to id_taptest_table_p3000000030');
 SELECT col_is_fk('partman_test', 'id_taptest_table_p3000000040', 'col2', 'Check that foreign key was inherited to id_taptest_table_p3000000040');
 SELECT col_is_fk('partman_test', 'id_taptest_table_default', 'col2', 'Check that foreign key was inherited to id_taptest_table_default');
-SELECT is_indexed('partman_test', 'id_taptest_table_p3000000000', 'col4', 'Check that unique index was inherited to id_taptest_table_p3000000000');
-SELECT is_indexed('partman_test', 'id_taptest_table_p3000000010', 'col4', 'Check that unique index was inherited to id_taptest_table_p3000000010');
-SELECT is_indexed('partman_test', 'id_taptest_table_p3000000020', 'col4', 'Check that unique index was inherited to id_taptest_table_p3000000020');
-SELECT is_indexed('partman_test', 'id_taptest_table_p3000000030', 'col4', 'Check that unique index was inherited to id_taptest_table_p3000000030');
-SELECT is_indexed('partman_test', 'id_taptest_table_p3000000040', 'col4', 'Check that unique index was inherited to id_taptest_table_p3000000040');
-SELECT is_indexed('partman_test', 'id_taptest_table_default', 'col4', 'Check that unique index was inherited to id_taptest_table_default');
+SELECT is_indexed('partman_test', 'id_taptest_table_p3000000000', ARRAY['col1', 'col4'], 'Check that unique index was inherited to id_taptest_table_p3000000000');
+SELECT is_indexed('partman_test', 'id_taptest_table_p3000000010', ARRAY['col1', 'col4'], 'Check that unique index was inherited to id_taptest_table_p3000000010');
+SELECT is_indexed('partman_test', 'id_taptest_table_p3000000020', ARRAY['col1', 'col4'], 'Check that unique index was inherited to id_taptest_table_p3000000020');
+SELECT is_indexed('partman_test', 'id_taptest_table_p3000000030', ARRAY['col1', 'col4'], 'Check that unique index was inherited to id_taptest_table_p3000000030');
+SELECT is_indexed('partman_test', 'id_taptest_table_p3000000040', ARRAY['col1', 'col4'], 'Check that unique index was inherited to id_taptest_table_p3000000040');
+SELECT is_indexed('partman_test', 'id_taptest_table_default', ARRAY['col1', 'col4'], 'Check that unique index was inherited to id_taptest_table_default');
 SELECT table_privs_are('partman_test', 'id_taptest_table_p3000000000', 'partman_basic', ARRAY['SELECT','INSERT','UPDATE'], 'Check partman_basic privileges of id_taptest_table_p3000000000');
 SELECT table_privs_are('partman_test', 'id_taptest_table_p3000000010', 'partman_basic', ARRAY['SELECT','INSERT','UPDATE'], 'Check partman_basic privileges of id_taptest_table_p3000000010');
 SELECT table_privs_are('partman_test', 'id_taptest_table_p3000000020', 'partman_basic', ARRAY['SELECT','INSERT','UPDATE'], 'Check partman_basic privileges of id_taptest_table_p3000000020');
@@ -102,7 +105,7 @@ SELECT is_empty('SELECT * FROM ONLY partman_test.id_taptest_table_default', 'Che
 SELECT results_eq('SELECT count(*)::int FROM partman_test.id_taptest_table', ARRAY[9], 'Check count from parent table');
 SELECT results_eq('SELECT count(*)::int FROM partman_test.id_taptest_table_p3000000000', ARRAY[9], 'Check count from id_taptest_table_p3000000000');
 
-REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON partman_test.id_taptest_table FROM partman_revoke, PUBLIC;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON ONLY partman_test.id_taptest_table FROM partman_revoke, PUBLIC;
 
 SELECT run_maintenance();
 INSERT INTO partman_test.id_taptest_table (col1, col4) VALUES (generate_series(3000000010,3000000025), 'stuff'||generate_series(3000000010,3000000025));
@@ -130,8 +133,8 @@ SELECT table_privs_are('partman_test', 'id_taptest_table_p3000000050', 'partman_
 SELECT table_privs_are('partman_test', 'id_taptest_table_p3000000060', 'partman_basic', ARRAY['SELECT','INSERT','UPDATE'], 'Check partman_basic privileges of id_taptest_table_p3000000060');
 SELECT table_privs_are('partman_test', 'id_taptest_table_p3000000060', 'partman_revoke', ARRAY['SELECT'], 'Check partman_revoke privileges of id_taptest_table_p3000000060');
 
-GRANT DELETE ON partman_test.id_taptest_table TO partman_basic;
-REVOKE ALL ON partman_test.id_taptest_table FROM partman_revoke, PUBLIC;
+GRANT DELETE ON ONLY partman_test.id_taptest_table TO partman_basic;
+REVOKE ALL ON ONLY partman_test.id_taptest_table FROM partman_revoke, PUBLIC;
 ALTER TABLE partman_test.id_taptest_table OWNER TO partman_owner;
 INSERT INTO partman_test.id_taptest_table (col1, col4) VALUES (generate_series(3000000026,3000000038), 'stuff'||generate_series(3000000026,3000000038));
 

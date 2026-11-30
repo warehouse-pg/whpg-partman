@@ -22,8 +22,10 @@ CREATE TABLE partman_test.template_time_taptest_table (LIKE partman_test.time_ta
 ALTER TABLE partman_test.template_time_taptest_table ADD PRIMARY KEY (col1);
 CREATE TABLE partman_test.undo_taptest (LIKE partman_test.time_taptest_table_1234567890123456789012345678901234567890 INCLUDING ALL);
 
-GRANT SELECT,INSERT,UPDATE ON partman_test.time_taptest_table_1234567890123456789012345678901234567890 TO partman_basic;
-GRANT ALL ON partman_test.time_taptest_table_1234567890123456789012345678901234567890 TO partman_revoke;
+-- WHPG: GRANT/REVOKE on a partitioned table also applies to its existing child tables.
+--       ONLY keeps it on the parent, which is what the privilege checks in this test expect.
+GRANT SELECT,INSERT,UPDATE ON ONLY partman_test.time_taptest_table_1234567890123456789012345678901234567890 TO partman_basic;
+GRANT ALL ON ONLY partman_test.time_taptest_table_1234567890123456789012345678901234567890 TO partman_revoke;
 
 SELECT create_partition('partman_test.time_taptest_table_1234567890123456789012345678901234567890'
     , 'col3'
@@ -120,7 +122,7 @@ SELECT results_eq('SELECT count(*)::int FROM partman_test.time_taptest_table_123
 SELECT results_eq('SELECT count(*)::int FROM partman_test.time_taptest_table_123456789012345678901234567_p'||to_char(date_trunc('hour', CURRENT_TIMESTAMP), 'YYYYMMDD_HH24MISS'),
     ARRAY[10], 'Check count from time_taptest_table_123456789012345678901234567_p'||to_char(date_trunc('hour', CURRENT_TIMESTAMP), 'YYYYMMDD_HH24MISS'));
 
-REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON partman_test.time_taptest_table_1234567890123456789012345678901234567890 FROM partman_revoke;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON ONLY partman_test.time_taptest_table_1234567890123456789012345678901234567890 FROM partman_revoke;
 INSERT INTO partman_test.time_taptest_table_1234567890123456789012345678901234567890 (col1, col3) VALUES (generate_series(11,20), CURRENT_TIMESTAMP + '1 hour'::interval);
 INSERT INTO partman_test.time_taptest_table_1234567890123456789012345678901234567890 (col1, col3) VALUES (generate_series(21,25), CURRENT_TIMESTAMP + '2 hours'::interval);
 
@@ -154,8 +156,8 @@ SELECT table_privs_are('partman_test', 'time_taptest_table_123456789012345678901
 SELECT table_privs_are('partman_test', 'time_taptest_table_123456789012345678901234567_p'||to_char(date_trunc('hour', CURRENT_TIMESTAMP)+'7 hours'::interval, 'YYYYMMDD_HH24MISS'), 'partman_revoke',
     ARRAY['SELECT'], 'Check partman_revoke privileges of time_taptest_table_123456789012345678901234567_p'||to_char(date_trunc('hour', CURRENT_TIMESTAMP)+'7 hours'::interval, 'YYYYMMDD_HH24MISS'));
 
-GRANT DELETE ON partman_test.time_taptest_table_1234567890123456789012345678901234567890 TO partman_basic;
-REVOKE ALL ON partman_test.time_taptest_table_1234567890123456789012345678901234567890 FROM partman_revoke;
+GRANT DELETE ON ONLY partman_test.time_taptest_table_1234567890123456789012345678901234567890 TO partman_basic;
+REVOKE ALL ON ONLY partman_test.time_taptest_table_1234567890123456789012345678901234567890 FROM partman_revoke;
 ALTER TABLE partman_test.time_taptest_table_1234567890123456789012345678901234567890 OWNER TO partman_owner;
 
 UPDATE part_config SET premake = 6 WHERE parent_table = 'partman_test.time_taptest_table_1234567890123456789012345678901234567890';

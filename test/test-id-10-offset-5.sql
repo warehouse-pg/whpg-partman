@@ -29,7 +29,8 @@ CREATE TABLE partman_test.template_id_taptest_table (LIKE partman_test.id_taptes
 CREATE INDEX ON partman_test.id_taptest_table (col3);
 
 -- Regular unique indexes do not work on native if the partition key isn't included
-CREATE UNIQUE INDEX ON partman_test.template_id_taptest_table (col4);
+-- WHPG: a UNIQUE index must contain all columns of the table's distribution key (col1)
+CREATE UNIQUE INDEX ON partman_test.template_id_taptest_table (col1, col4);
 
 SELECT create_parent('partman_test.id_taptest_table', 'col1', '10', p_offset_id := 5, p_template_table := 'partman_test.template_id_taptest_table');
 UPDATE part_config SET inherit_privileges = TRUE;
@@ -51,12 +52,12 @@ SELECT col_is_pk('partman_test', 'id_taptest_table_p25', ARRAY['col1'], 'Check f
 SELECT col_is_pk('partman_test', 'id_taptest_table_p35', ARRAY['col1'], 'Check for primary key in id_taptest_table_p35');
 SELECT col_is_pk('partman_test', 'id_taptest_table_p45', ARRAY['col1'], 'Check for primary key in id_taptest_table_p45');
 SELECT col_is_pk('partman_test', 'id_taptest_table_default', ARRAY['col1'], 'Check for primary key in id_taptest_table_default');
-SELECT is_indexed('partman_test', 'id_taptest_table_p5', 'col4', 'Check that unique index was inherited to id_taptest_table_p5');
-SELECT is_indexed('partman_test', 'id_taptest_table_p15', 'col4', 'Check that unique index was inherited to id_taptest_table_p15');
-SELECT is_indexed('partman_test', 'id_taptest_table_p25', 'col4', 'Check that unique index was inherited to id_taptest_table_p25');
-SELECT is_indexed('partman_test', 'id_taptest_table_p35', 'col4', 'Check that unique index was inherited to id_taptest_table_p35');
-SELECT is_indexed('partman_test', 'id_taptest_table_p45', 'col4', 'Check that unique index was inherited to id_taptest_table_p45');
-SELECT is_indexed('partman_test', 'id_taptest_table_default', 'col4', 'Check that unique index was inherited to id_taptest_table_default');
+SELECT is_indexed('partman_test', 'id_taptest_table_p5', ARRAY['col1', 'col4'], 'Check that unique index was inherited to id_taptest_table_p5');
+SELECT is_indexed('partman_test', 'id_taptest_table_p15', ARRAY['col1', 'col4'], 'Check that unique index was inherited to id_taptest_table_p15');
+SELECT is_indexed('partman_test', 'id_taptest_table_p25', ARRAY['col1', 'col4'], 'Check that unique index was inherited to id_taptest_table_p25');
+SELECT is_indexed('partman_test', 'id_taptest_table_p35', ARRAY['col1', 'col4'], 'Check that unique index was inherited to id_taptest_table_p35');
+SELECT is_indexed('partman_test', 'id_taptest_table_p45', ARRAY['col1', 'col4'], 'Check that unique index was inherited to id_taptest_table_p45');
+SELECT is_indexed('partman_test', 'id_taptest_table_default', ARRAY['col1', 'col4'], 'Check that unique index was inherited to id_taptest_table_default');
 
 SELECT results_eq('SELECT count(*)::int FROM partman_test.id_taptest_table_default', ARRAY[4], 'Check count from default (values below 5)');
 SELECT results_eq('SELECT count(*)::int FROM partman_test.id_taptest_table', ARRAY[9], 'Check count from parent table');

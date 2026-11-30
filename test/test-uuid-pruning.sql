@@ -47,6 +47,9 @@ SELECT cmp_ok(
     , '>', 6, 'Check partition set has more than 6 child tables');
 
 -- Capture the plan. Index and bitmap scans are off so each child shows up as one Seq Scan line.
+-- WHPG: the checks below read the Postgres planner's plan shape (one Seq Scan line per child table).
+--       GPORCA shows a single Dynamic Seq Scan instead.
+SET optimizer = off;
 SET enable_indexscan = off;
 SET enable_indexonlyscan = off;
 SET enable_bitmapscan = off;
@@ -75,6 +78,7 @@ SELECT is(
     , 0, 'Check uuid7_time_encoder() calls were folded to constants at plan time');
 
 RESET enable_indexscan;
+RESET optimizer;
 RESET enable_indexonlyscan;
 RESET enable_bitmapscan;
 
