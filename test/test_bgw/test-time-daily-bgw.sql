@@ -28,8 +28,9 @@ CREATE TABLE partman_test.time_taptest_table (
     , col2 text
     , col3 timestamptz NOT NULL DEFAULT now() )
     PARTITION BY RANGE (col3);
-GRANT SELECT,INSERT,UPDATE ON partman_test.time_taptest_table TO partman_basic;
-GRANT ALL ON partman_test.time_taptest_table TO partman_revoke;
+-- WHPG: GRANT/REVOKE on a partitioned table also applies to its existing child tables.
+GRANT SELECT,INSERT,UPDATE ON ONLY partman_test.time_taptest_table TO partman_basic;
+GRANT ALL ON ONLY partman_test.time_taptest_table TO partman_revoke;
 
 CREATE TABLE partman_test.template_time_taptest_table (LIKE partman_test.time_taptest_table);
 ALTER TABLE partman_test.template_time_taptest_table ADD PRIMARY KEY (col1);
@@ -99,7 +100,7 @@ SELECT results_eq('SELECT count(*)::int FROM partman_test.time_taptest_table', A
 SELECT results_eq('SELECT count(*)::int FROM partman_test.time_taptest_table_p'||to_char(CURRENT_TIMESTAMP, 'YYYYMMDD'),
     ARRAY[10], 'Check count from time_taptest_table_p'||to_char(CURRENT_TIMESTAMP, 'YYYYMMDD'));
 
-REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON partman_test.time_taptest_table FROM partman_revoke;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON ONLY partman_test.time_taptest_table FROM partman_revoke;
 INSERT INTO partman_test.time_taptest_table (col1, col3) VALUES (generate_series(11,20), CURRENT_TIMESTAMP + '1 day'::interval);
 INSERT INTO partman_test.time_taptest_table (col1, col3) VALUES (generate_series(21,25), CURRENT_TIMESTAMP + '2 days'::interval);
 
@@ -144,8 +145,8 @@ SELECT table_privs_are('partman_test', 'time_taptest_table_p'||to_char(CURRENT_T
 SELECT table_privs_are('partman_test', 'time_taptest_table_p'||to_char(CURRENT_TIMESTAMP+'7 days'::interval, 'YYYYMMDD'), 'partman_revoke',
     ARRAY['SELECT'], 'Check partman_revoke privileges of time_taptest_table_p'||to_char(CURRENT_TIMESTAMP+'7 days'::interval, 'YYYYMMDD'));
 
-GRANT DELETE ON partman_test.time_taptest_table TO partman_basic;
-REVOKE ALL ON partman_test.time_taptest_table FROM partman_revoke;
+GRANT DELETE ON ONLY partman_test.time_taptest_table TO partman_basic;
+REVOKE ALL ON ONLY partman_test.time_taptest_table FROM partman_revoke;
 ALTER TABLE partman_test.time_taptest_table OWNER TO partman_owner;
 
 UPDATE part_config SET premake = 6 WHERE parent_table = 'partman_test.time_taptest_table';

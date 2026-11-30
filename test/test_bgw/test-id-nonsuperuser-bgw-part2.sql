@@ -20,8 +20,9 @@ CREATE TABLE partman_test.id_taptest_table (
     , col2 text not null default 'stuff' references partman_test.fk_test_reference (col2)
     , col3 timestamptz DEFAULT now() )
     PARTITION BY RANGE (col1);
-GRANT SELECT,INSERT,UPDATE ON partman_test.id_taptest_table TO partman_basic;
-GRANT ALL ON partman_test.id_taptest_table TO partman_revoke;
+-- WHPG: GRANT/REVOKE on a partitioned table also applies to its existing child tables.
+GRANT SELECT,INSERT,UPDATE ON ONLY partman_test.id_taptest_table TO partman_basic;
+GRANT ALL ON ONLY partman_test.id_taptest_table TO partman_revoke;
 
 CREATE UNLOGGED TABLE partman_test.template_id_taptest_table (LIKE partman_test.id_taptest_table);
 ALTER TABLE partman_test.template_id_taptest_table ADD PRIMARY KEY (col1);
@@ -71,7 +72,7 @@ SELECT results_eq('SELECT relpersistence::text FROM pg_catalog.pg_class WHERE oi
 SELECT results_eq('SELECT count(*)::int FROM partman_test.id_taptest_table', ARRAY[9], 'Check count from parent table');
 SELECT results_eq('SELECT count(*)::int FROM partman_test.id_taptest_table_p0', ARRAY[9], 'Check count from id_taptest_table_p0');
 
-REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON partman_test.id_taptest_table FROM partman_revoke;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON ONLY partman_test.id_taptest_table FROM partman_revoke;
 INSERT INTO partman_test.id_taptest_table (col1) VALUES (generate_series(10,25));
 
 SELECT is_empty('SELECT * FROM ONLY partman_test.id_taptest_table', 'Check that parent table has had no data inserted to it');
@@ -102,8 +103,8 @@ SELECT table_privs_are('partman_test', 'id_taptest_table_p50', 'partman_basic', 
 SELECT table_privs_are('partman_test', 'id_taptest_table_p50', 'partman_revoke', ARRAY['SELECT'], 'Check partman_revoke privileges of id_taptest_table_p50');
 SELECT table_privs_are('partman_test', 'id_taptest_table_p60', 'partman_revoke', ARRAY['SELECT'], 'Check partman_revoke privileges of id_taptest_table_p60');
 
-GRANT DELETE ON partman_test.id_taptest_table TO partman_basic;
-REVOKE ALL ON partman_test.id_taptest_table FROM partman_revoke;
+GRANT DELETE ON ONLY partman_test.id_taptest_table TO partman_basic;
+REVOKE ALL ON ONLY partman_test.id_taptest_table FROM partman_revoke;
 ALTER TABLE partman_test.id_taptest_table OWNER TO partman_owner;
 INSERT INTO partman_test.id_taptest_table (col1) VALUES (generate_series(26,38));
 
