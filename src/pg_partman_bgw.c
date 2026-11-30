@@ -32,6 +32,11 @@
 #include "tcop/pquery.h"
 #include "utils/memutils.h"
 
+#ifdef GP_VERSION_NUM
+/* WHPG: IS_QUERY_DISPATCHER() */
+#include "cdb/cdbvars.h"
+#endif
+
 
 #ifdef PG_MODULE_MAGIC_EXT
 PG_MODULE_MAGIC_EXT(.name = "pg_partman", .version = "5.3.0");
@@ -189,6 +194,16 @@ _PG_init(void)
 
     if (!process_shared_preload_libraries_in_progress)
         return;
+
+#ifdef GP_VERSION_NUM
+    /*
+     * WHPG: maintenance is run on the coordinator and dispatched from there.
+     * Segments do not accept the worker's database connection, so do not
+     * start the BGW on them.
+     */
+    if (!IS_QUERY_DISPATCHER())
+        return;
+#endif
 
     // Start BGW when database starts
     sprintf(worker.bgw_name, "pg_partman master background worker");
@@ -437,8 +452,14 @@ void pg_partman_bgw_run_maint(Datum arg) {
 
         // This portal does not run any query.  Start it and mark it as
         // active
+#ifdef GP_VERSION_NUM
+        /* WHPG: PortalDefineQuery() takes a source node tag and PortalStart() a dispatch descriptor */
+        PortalDefineQuery(portal, NULL, "", T_Invalid, CMDTAG_UNKNOWN, NIL, NULL);
+        PortalStart(portal, NULL, 0, InvalidSnapshot, NULL);
+#else
         PortalDefineQuery(portal, NULL, "", CMDTAG_UNKNOWN, NIL, NULL);
         PortalStart(portal, NULL, 0, InvalidSnapshot);
+#endif
         MarkPortalActive(portal);
         ActivePortal = portal;
         PortalContext = portal->portalContext;
