@@ -1,4 +1,91 @@
-[![PGXN version](https://badge.fury.io/pg/pg_partman.svg)](https://badge.fury.io/pg/pg_partman)
+# WarehousePG pg_partman
+
+## Introduction
+
+pg_partman (PG Partition Manager) creates and manages time-based and
+number-based partition sets: it creates the child tables ahead of time, can
+move existing data into them in batches, and can drop or detach old partitions
+under a retention policy. A background worker runs the maintenance without an
+external scheduler.
+
+This repository is a fork of the open-source pg_partman project
+(github.com/pgpartman/pg_partman), renamed to whpg-partman and maintained for
+WarehousePG. The `whpg19` branch is based on pg_partman 5.5.1, with the
+WarehousePG changes on top, and builds for WarehousePG 19. The `whpg` branch
+(pg_partman 4.7.4) is the WarehousePG 7 line. The `development` branch tracks
+upstream.
+
+## WarehousePG Notes
+
+* pg_partman 5.x needs PostgreSQL 14 or later, so this branch is for
+  WarehousePG 19 only.
+* Only a fresh install of 5.x is supported on WarehousePG 19. Updating an
+  existing 4.x installation to 5.x is not supported.
+* Only declarative partitioning is supported (trigger-based partitioning was
+  removed in pg_partman 5.0.0). The parent table must already be
+  `PARTITION BY RANGE` or `PARTITION BY LIST` before `create_parent()` is
+  called, and `p_interval` must be a valid `interval` or integer value; the
+  4.x keywords such as `daily` and `weekly` are gone.
+* A unique index or primary key must contain all columns of the table's
+  distribution key, in addition to the partition key.
+* Foreign keys are accepted but not enforced by WarehousePG.
+* The functions and procedures that move rows (`partition_data_time()`,
+  `partition_data_id()`, `partition_data_proc()`, `partition_data_async()`,
+  `undo_partition()`, `undo_partition_proc()`) use `INSERT ... SELECT`
+  followed by `DELETE` over the same range, in one transaction, because
+  WarehousePG does not accept a data-modifying CTE under `INSERT`.
+* The background worker runs on the coordinator only. Set
+  `shared_preload_libraries` and the `pg_partman_bgw.*` settings with
+  `gpconfig`; `pg_partman_bgw.dbname` and `pg_partman_bgw.role` have to be
+  set for it to do anything.
+
+## Building and Testing
+
+With the WarehousePG 19 `pg_config` on your `PATH`:
+
+```
+make
+make install         # may need root to write into $GPHOME
+```
+
+The tests are pgTAP scripts. They need a running WarehousePG cluster with
+[pgTAP](https://pgtap.org) installed (built from a recent `main` commit; the
+1.3.4 release does not build against WarehousePG 19) and the `pg_prove` runner
+that comes with it. Upstream requires `max_locks_per_transaction` of 128 or
+more for the sub-partitioning tests. Create the extensions as the tests
+expect them:
+
+```sql
+CREATE SCHEMA partman;
+CREATE EXTENSION pg_partman SCHEMA partman;
+CREATE EXTENSION pgtap;
+```
+
+Then run the tests in the top level of the `test` folder:
+
+```
+pg_prove -ovf -U gpadmin --dbname postgres test/*.sql
+```
+
+The tests in the sub-folders of `test` need their own setup; see
+[test/README_test.md](test/README_test.md).
+
+The upstream pg_partman documentation is kept below; its issue and
+discussion links refer to the upstream project. Issues with the WarehousePG
+fork go to this repository's
+[Issues](https://github.com/warehouse-pg/whpg-partman/issues).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE-OF-CONDUCT.md). To report a security issue, see
+[SECURITY.md](SECURITY.md).
+
+## License
+
+PostgreSQL License. See [LICENSE.md](LICENSE.md).
+
+---
 
 PostgreSQL Partition Manager
 ====================
