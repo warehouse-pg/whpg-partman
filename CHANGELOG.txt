@@ -1,3 +1,16 @@
+4.7.4-WHPG.1
+BUG FIXES
+=========
+-- Child tables and the default partition now inherit the parent's access method, reloptions and column encodings (append-optimized row and column parents previously got heap children). pg_partman's own template table now gets the parent's storage too, and the template table's reloptions are only applied to children with the same access method (a NOTICE lists the ones that are not applied).
+-- partition_data_time(), partition_data_id() and undo_partition() no longer use writable CTEs, which WarehousePG does not support.
+
+UPGRADE NOTES
+=============
+-- Databases with 4.7.4 installed pick up these fixes with ALTER EXTENSION pg_partman UPDATE. Do not DROP and re-create the extension to upgrade: that drops part_config, part_config_sub, custom_time_partitions and the privileges granted on the extension's objects.
+-- The upgrade does not change existing child tables. Children created before it keep their storage (e.g. heap under an append-optimized parent); only children created afterwards inherit the parent's storage. Re-create or convert older children (ALTER TABLE ... SET ACCESS METHOD ... WITH (...)) if the storage must be uniform.
+-- Template tables created before the upgrade keep their storage. A template created while default_table_access_method was append-optimized carries that default's reloptions (e.g. compresstype=none), which are applied to new children of the same access method as before; set the template's reloptions to the wanted values with ALTER TABLE ... SET (...).
+
+
 4.7.4
 NEW FEATURES
 ============
