@@ -334,39 +334,52 @@ FOR i IN 1..p_batch_count LOOP
 
         -- Infinity only needs to be of concern when being removed from the default
 
-            v_sql := format('DELETE FROM %1$I.%2$I WHERE %3$s >= %4$L AND %3$s < %5$L RETURNING *'
+            -- WHPG: Replaced writable CTE by INSERT ... SELECT -> DELETE over the same range predicate
+            -- (WHPG only supports a CTE with one writable clause in a non-writable context)
+            v_sql := format('INSERT INTO %6$s (%7$s)
+                    SELECT %7$s FROM %1$I.%2$I WHERE %3$s >= %4$L AND %3$s < %5$L'
+                , v_source_schemaname
+                , v_source_tablename
+                , v_decoded_col
+                , v_min_partition_timestamp
+                , v_max_partition_timestamp
+                , v_temp_storage_table
+                , v_column_list_full);
+            EXECUTE v_sql;
+
+            v_sql := format('DELETE FROM %1$I.%2$I WHERE %3$s >= %4$L AND %3$s < %5$L'
                 , v_source_schemaname
                 , v_source_tablename
                 , v_decoded_col
                 , v_min_partition_timestamp
                 , v_max_partition_timestamp);
-            v_sql := format('WITH partition_data AS (%s) INSERT INTO %2$s (%3$s) SELECT %3$s FROM partition_data'
-                , v_sql
-                , v_temp_storage_table
-                , v_column_list_full);
-
             EXECUTE v_sql;
+            -- WHPG: end
 
             -- Set analyze to true if a table is created
         v_analyze := @extschema@.create_partition_time(p_parent_table, v_partition_timestamp);
 
-        EXECUTE format('WITH partition_data AS (
-                DELETE FROM %s RETURNING *)
-            INSERT INTO %I.%I (%4$s) %5$s SELECT %4$s FROM partition_data'
+        -- WHPG: Replaced writable CTE by INSERT ... SELECT -> DELETE. The DELETE is kept last so the
+        -- GET DIAGNOSTICS ROW_COUNT below still reports the number of rows moved.
+        EXECUTE format('INSERT INTO %2$I.%3$I (%4$s) %5$s SELECT %4$s FROM %1$s'
             , v_temp_storage_table
             , v_parent_schemaname
             , v_current_partition_name
             , v_column_list_filtered
             , v_override_statement);
 
+        EXECUTE format('DELETE FROM %s', v_temp_storage_table);
+        -- WHPG: end
+
     ELSE
 
         -- Set analyze to true if a table is created
         v_analyze := @extschema@.create_partition_time(p_parent_table, v_partition_timestamp);
 
-            v_sql := format('WITH partition_data AS (
-                                DELETE FROM ONLY %I.%I WHERE %3$s >= %L AND %3$s < %5$L RETURNING *)
-                             INSERT INTO %6$I.%7$I (%8$s) %9$s SELECT %8$s FROM partition_data'
+            -- WHPG: Replaced writable CTE by INSERT ... SELECT -> DELETE over the same range predicate.
+            -- The DELETE is kept last so GET DIAGNOSTICS ROW_COUNT still reports rows moved.
+            v_sql := format('INSERT INTO %6$I.%7$I (%8$s) %9$s
+                                SELECT %8$s FROM ONLY %1$I.%2$I WHERE %3$s >= %4$L AND %3$s < %5$L'
                                 , v_source_schemaname
                                 , v_source_tablename
                                 , v_decoded_col
@@ -377,6 +390,15 @@ FOR i IN 1..p_batch_count LOOP
                                 , v_column_list_filtered
                                 , v_override_statement);
             EXECUTE v_sql;
+
+            v_sql := format('DELETE FROM ONLY %1$I.%2$I WHERE %3$s >= %4$L AND %3$s < %5$L'
+                                , v_source_schemaname
+                                , v_source_tablename
+                                , v_decoded_col
+                                , v_min_partition_timestamp
+                                , v_max_partition_timestamp);
+            EXECUTE v_sql;
+            -- WHPG: end
 
     END IF;
 
