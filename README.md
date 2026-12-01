@@ -34,6 +34,12 @@ upstream.
   `undo_partition()`, `undo_partition_proc()`) use `INSERT ... SELECT`
   followed by `DELETE` over the same range, in one transaction, because
   WarehousePG does not accept a data-modifying CTE under `INSERT`.
+* Child tables, the default partition and pg_partman's own template table
+  get the parent's access method, storage options and column encodings, so
+  an append-optimized (row or column) parent has append-optimized children.
+  Storage options set on the template table are applied to new children
+  only when the template and the child use the same access method;
+  otherwise a NOTICE lists the options that were not applied.
 * The background worker runs on the coordinator only. Set
   `shared_preload_libraries` and the `pg_partman_bgw.*` settings with
   `gpconfig`; `pg_partman_bgw.dbname` and `pg_partman_bgw.role` have to be

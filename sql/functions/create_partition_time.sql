@@ -176,7 +176,9 @@ FOREACH v_time IN ARRAY p_partition_times LOOP
 
 
     -- Same INCLUDING list is used in create_partition()
-    v_sql := v_sql || format(' TABLE %I.%I (LIKE %I.%I INCLUDING COMMENTS INCLUDING COMPRESSION INCLUDING CONSTRAINTS INCLUDING DEFAULTS INCLUDING GENERATED INCLUDING STATISTICS INCLUDING STORAGE) '
+    -- WHPG: a table created with LIKE gets default_table_access_method (heap), not the parent's, so also
+    -- copy the access method, reloptions and column encodings to keep AO/AOCO storage on children.
+    v_sql := v_sql || format(' TABLE %I.%I (LIKE %I.%I INCLUDING COMMENTS INCLUDING COMPRESSION INCLUDING CONSTRAINTS INCLUDING DEFAULTS INCLUDING GENERATED INCLUDING STATISTICS INCLUDING STORAGE INCLUDING AM INCLUDING RELOPT INCLUDING ENCODING) '
                                 , v_parent_schema
                                 , v_partition_name
                                 , v_parent_schema
