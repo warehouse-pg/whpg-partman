@@ -299,6 +299,7 @@ As a note for people that were not aware, you can name arguments in function cal
  * This function also maintains the partition retention system for any partitions sets that have it turned on (see **About** and part_config table below).
  * Every run checks for all tables listed in the **part_config** table with **automatic_maintenance** set to true and either creates new partitions for them or runs their retention policy.
  * By default, all partition sets have automatic_maintenance set to true.
+ * Each partition set is maintained in its own subtransaction. If maintenance of one partition set fails, for example because its parent table was dropped without removing its configuration (see `config_cleanup()`), its changes are rolled back, a WARNING is raised and maintenance continues with the other partition sets. This also applies when `p_parent_table` is given: the call returns normally after the WARNING. When `pg_jobmon` is used, the job is marked as failed; otherwise the WARNING in the server log is the only trace, so watch the log for `pg_partman maintenance skipped partition set` to find partition sets that no longer get new child tables.
  * New partitions are only created if the number of child tables ahead of the current one is less than the premake value, so you can run this more often than needed without fear of needlessly creating more partitions.
  * Will automatically update the trigger function for non-native partition sets to keep the parent table pointing at the correct partitions. When using time, run this function more often than the partitioning interval to keep the trigger function running its most efficient. For example, if using quarter-hour, run every 5 minutes; if using daily, run at least twice a day, etc.
  * `p_parent_table` - an optional parameter that if passed will cause `run_maintenance()` to be run for ONLY that given table, no matter what automatic_maintenance is set to. High transcation rate tables can cause contention when maintenance is being run for many tables at the same time, so this allows finer control of when partition maintenance is run for specific tables. Note that this will also cause the retention system to only be run for the given table as well.
@@ -458,6 +459,35 @@ As a note for people that were not aware, you can name arguments in function cal
  * `p_quiet` - Procedures cannot return values, so by default it emits NOTICE's to show progress. Set this option to silence these notices.
  * `p_ignored_columns` - This option allows for filtering out specific columns when moving data from the child tables to the target table. This is generally only required when using columns with a GENERATED ALWAYS value since directly inserting a value would fail when moving the data. Value is a text array of column names.
  * `p_drop_cascade` - Allow undoing sub-partition sets from parent tables higher in the inheritance tree. Only applies when `p_keep_tables` is set to false. Note this causes all child tables below a sub-partition parent to be dropped when that parent is dropped.
+
+
+*`config_cleanup(p_parent_table text, p_config_table boolean DEFAULT true, p_config_sub_table boolean DEFAULT true, p_template_table boolean DEFAULT true) RETURNS void`*
+
+ * Removes a partition set from being managed by `pg_partman`: removes its configuration from the configuration tables and drops its template table. The partition set itself is not touched and can continue to be used as normal and managed independently of `pg_partman`.
+ * Dropping the parent table of a partition set with a plain `DROP TABLE` leaves its configuration behind. Run this function afterwards; otherwise `run_maintenance()` raises a WARNING for that partition set on every run, and `create_parent()` refuses to manage a new table with the same name. To keep the data, run `undo_partition()` before dropping the table instead.
+ * This function changes the configuration tables, so in WarehousePG it cannot be called for each row of a query on `part_config` (`function cannot execute on a QE slice`); call it once per partition set, or from a loop. The following removes the configuration of every partition set whose parent table no longer exists. It matches names against the system catalogs instead of using `to_regclass()`, which would also match partition sets with mixed-case names.
+```sql
+DO $$
+DECLARE
+    r record;
+BEGIN
+    FOR r IN
+        SELECT p.parent_table FROM partman.part_config p
+        WHERE NOT EXISTS (
+            SELECT 1 FROM pg_catalog.pg_class c
+            JOIN pg_catalog.pg_namespace n ON c.relnamespace = n.oid
+            WHERE n.nspname = split_part(p.parent_table, '.', 1)
+            AND c.relname = split_part(p.parent_table, '.', 2))
+    LOOP
+        PERFORM partman.config_cleanup(r.parent_table);
+    END LOOP;
+END
+$$;
+```
+ * `p_parent_table` - Schema qualified name of the parent table of the partition set to be cleaned up.
+ * `p_config_table` - Whether to remove the given partition set's row from the `part_config` table. This also removes its `part_config_sub` row. Defaults to true.
+ * `p_config_sub_table` - Whether to remove the given partition set's row from the `part_config_sub` table. Defaults to true.
+ * `p_template_table` - Whether to drop the template table of the given partition set. A template table that a row in `part_config` still uses is not dropped: one of another partition set, or the given partition set's own row when `p_config_table` is false. Defaults to true.
 
 
 *`drop_partition_time(p_parent_table text, p_retention interval DEFAULT NULL, p_keep_table boolean DEFAULT NULL, p_keep_index boolean DEFAULT NULL, p_retention_schema text DEFAULT NULL) RETURNS int`*

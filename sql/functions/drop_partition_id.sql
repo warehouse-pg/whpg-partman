@@ -33,6 +33,7 @@ v_row                       record;
 v_row_max_id                record;
 v_sql                       text;
 v_step_id                   bigint;
+v_sub_descendants           text[];
 v_sub_parent                text;
 
 BEGIN
@@ -209,6 +210,19 @@ LOOP
                 IF v_drop_cascade_fk OR v_sub_parent IS NOT NULL THEN
                     v_sql := v_sql || ' CASCADE';
                 END IF;
+                -- WHPG: if the child is itself sub-partitioned, CASCADE also drops its own sub-partition parents.
+                -- Remove their configuration too, or it is left behind for tables that no longer exist.
+                IF v_sub_parent IS NOT NULL THEN
+                    SELECT array_agg(n.nspname||'.'||c.relname)
+                    INTO v_sub_descendants
+                    FROM pg_catalog.pg_partition_tree(format('%I.%I', v_row.partition_schemaname, v_row.partition_tablename)::regclass) t
+                    JOIN pg_catalog.pg_class c ON c.oid = t.relid
+                    JOIN pg_catalog.pg_namespace n ON c.relnamespace = n.oid
+                    WHERE t.level > 0
+                    AND NOT t.isleaf;
+                    DELETE FROM @extschema@.part_config WHERE parent_table = ANY(v_sub_descendants);
+                    DELETE FROM @extschema@.part_config_sub WHERE sub_parent = ANY(v_sub_descendants);
+                END IF;
                 EXECUTE format(v_sql, v_row.partition_schemaname, v_row.partition_tablename);
                 IF v_jobmon_schema IS NOT NULL THEN
                     PERFORM update_step(v_step_id, 'OK', 'Done');
@@ -269,6 +283,8 @@ LOOP
 
         -- If child table is a subpartition, remove it from part_config & part_config_sub (should cascade due to FK)
         DELETE FROM @extschema@.part_config WHERE parent_table = v_row.partition_schemaname ||'.'||v_row.partition_tablename;
+        -- WHPG: the foreign key cascade is not enforced, so remove the part_config_sub row too
+        DELETE FROM @extschema@.part_config_sub WHERE sub_parent = v_row.partition_schemaname ||'.'||v_row.partition_tablename;
 
         v_drop_count := v_drop_count + 1;
     END IF; -- End retention check IF
