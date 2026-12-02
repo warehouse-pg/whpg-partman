@@ -1,3 +1,24 @@
+4.7.4-WHPG.2
+NEW FEATURES
+============
+-- New function config_cleanup(p_parent_table) removes a partition set's rows from part_config and part_config_sub and drops its template table, without touching the partition set itself. Use it after a parent table was dropped with a plain DROP TABLE, which leaves the configuration behind. Adapted from config_cleanup() of pg_partman 5.4.0.
+
+BUG FIXES
+=========
+-- run_maintenance() maintains each partition set in its own subtransaction. An error in one partition set, such as a parent table that was dropped without removing its configuration, now raises a WARNING and skips only that set; previously it stopped maintenance of every partition set in the database, so no new child tables were created. When pg_jobmon is used, the job is marked failed. Adapted from pg_partman 5.5.0.
+-- create_parent() on a table that pg_partman already has a configuration for now raises an error with a config_cleanup() hint, instead of reusing the old template table and failing with a duplicate key error on part_config.
+-- undo_partition(), drop_partition_id() and drop_partition_time() now remove the part_config_sub row together with the part_config row. The ON DELETE CASCADE foreign key between the two tables is not enforced in WarehousePG, so the part_config_sub row was left behind, and children of a re-created table with the same name were sub-partitioned with the old settings.
+-- drop_partition_id() and drop_partition_time() now also remove the configuration of the sub-partition parents that are dropped with a child by retention. When the child was itself sub-partitioned, DROP ... CASCADE dropped its own sub-partition parents but left their part_config rows behind, so every run_maintenance() raised a WARNING for each of them.
+-- config_cleanup() does not drop the template table while the given partition set's part_config row is kept (p_config_table := false), since that row still points to it.
+-- run_maintenance() no longer fails with 'column "v_partition_time" does not exist' when pg_jobmon is used and the next partition time is outside the supported range, which stopped maintenance of every partition set.
+-- run_maintenance() now refreshes each subscription in subscription_refresh only once per run, as intended, instead of once for every partition set that uses it.
+
+UPGRADE NOTES
+=============
+-- Run ALTER EXTENSION pg_partman UPDATE in each database that has pg_partman. Then remove the configuration of partition sets whose parent table was dropped with config_cleanup(); see its documentation for a loop that finds them. part_config_sub rows left behind by earlier undo_partition() or retention runs are listed by: SELECT sub_parent FROM partman.part_config_sub s WHERE NOT EXISTS (SELECT 1 FROM partman.part_config c WHERE c.parent_table = s.sub_parent); config_cleanup() removes those as well.
+-- part_config rows of sub-partition parents dropped by earlier retention runs are partition sets whose parent table no longer exists; the config_cleanup() loop in its documentation removes them.
+
+
 4.7.4-WHPG.1
 BUG FIXES
 =========
