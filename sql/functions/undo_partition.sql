@@ -529,6 +529,8 @@ SELECT partition_tablename INTO v_child_table FROM @extschema@.show_partitions(p
 
 IF v_child_table IS NULL THEN
     DELETE FROM @extschema@.part_config WHERE parent_table = p_parent_table;
+    -- WHPG: the foreign key cascade from part_config_sub is not enforced, so remove that row too
+    DELETE FROM @extschema@.part_config_sub WHERE sub_parent = p_parent_table;
     
     -- Check if any other config entries still have this template table and don't remove if so
     -- Allows other sibling/parent tables to still keep using in case entire partition set isn't being undone
