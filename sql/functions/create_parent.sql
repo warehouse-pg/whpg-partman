@@ -105,6 +105,15 @@ AND c.relname = split_part(p_parent_table, '.', 2)::name;
     IF v_parent_tablename IS NULL THEN
         RAISE EXCEPTION 'Unable to find given parent table in system catalogs. Please create parent table first: %', p_parent_table;
     END IF;
+
+-- WHPG: a plain DROP TABLE of a parent leaves its configuration behind. Report it here instead of failing on the
+-- part_config primary key after the old template table was reused.
+IF EXISTS (SELECT 1 FROM @extschema@.part_config WHERE parent_table = p_parent_table)
+    OR EXISTS (SELECT 1 FROM @extschema@.part_config_sub WHERE sub_parent = p_parent_table)
+THEN
+    RAISE EXCEPTION 'pg_partman already has a configuration for given parent table: %', p_parent_table
+        USING HINT = format('If the table was dropped and re-created, remove the old configuration with: SELECT @extschema@.config_cleanup(%L);', p_parent_table);
+END IF;
     
 SELECT attnotnull INTO v_notnull 
 FROM pg_catalog.pg_attribute a

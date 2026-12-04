@@ -93,6 +93,8 @@ WarehousePG only supports the native partitoning, i.e., the ```p_type = 'native'
 
 Also note native mode requires the parent table to already be PARTITION BY RANGE (...) before calling create_parent().
 
+Dropping the parent table of a partition set with a plain DROP TABLE leaves its configuration in pg_partman. Remove it afterwards with `config_cleanup()`, or run `undo_partition()` before dropping the table to keep the data. See `doc/pg_partman.md`.
+
 INSTALLATION
 ------------
 Requirement: 

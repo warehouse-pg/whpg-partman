@@ -45,6 +45,10 @@ v_row                           record;
 v_row_max_id                    record;
 v_row_max_time                  record;
 v_row_sub                       record;
+v_set_create_count              int;
+v_set_drop_count                int;
+v_set_failed                    boolean := false;
+v_set_step_id                   bigint;
 v_sql                           text;
 v_step_id                       bigint;
 v_step_overflow_id              bigint;
@@ -118,6 +122,13 @@ END IF;
 FOR v_row IN EXECUTE v_tables_list_sql
 LOOP
 
+    -- WHPG: maintain each partition set in its own subtransaction, so that an error in one set (e.g. its parent
+    -- table was dropped without removing its configuration) only skips that set instead of stopping maintenance
+    -- of every set. Adapted from the per-set exception handling of pg_partman 5.5.0.
+    v_set_create_count := v_create_count;
+    v_set_drop_count := v_drop_count;
+    BEGIN
+
     CONTINUE WHEN v_row.undo_in_progress;
 
     -- When sub-partitioning, retention may drop tables that were already put into the query loop values. 
@@ -157,6 +168,11 @@ LOOP
     JOIN pg_catalog.pg_namespace n ON c.relnamespace = n.oid
     WHERE n.nspname = split_part(v_row.parent_table, '.', 1)::name
     AND c.relname = split_part(v_row.parent_table, '.', 2)::name;
+    -- WHPG: a plain DROP TABLE of the parent leaves its configuration behind
+    IF v_parent_tablename IS NULL THEN
+        RAISE EXCEPTION 'Parent table of partition set not found in system catalogs: %', v_row.parent_table
+            USING HINT = format('If the parent table was dropped, remove its configuration with: SELECT @extschema@.config_cleanup(%L);', v_row.parent_table);
+    END IF;
 
     -- Used below to see if there's any data in the parent (<=PG10) or default (PG11+) child table.
     IF v_row.partition_type = 'native' AND current_setting('server_version_num')::int >= 110000 THEN
@@ -277,7 +293,7 @@ LOOP
                 v_premade_count := v_row.premake; -- do this so it can exit the premake check loop and continue in the outer for loop 
                 IF v_jobmon_schema IS NOT NULL THEN
                     v_step_overflow_id := add_step(v_job_id, 'Attempted partition time interval is outside PostgreSQL''s supported time range.');
-                    PERFORM update_step(v_step_overflow_id, 'CRITICAL', format('Child partition creation skipped for parent table: %s', v_partition_time));
+                    PERFORM update_step(v_step_overflow_id, 'CRITICAL', format('Child partition creation skipped for parent table: %s', v_row.parent_table));
                 END IF;
                 RAISE WARNING 'Attempted partition time interval is outside PostgreSQL''s supported time range. Child partition creation skipped for parent table %', v_row.parent_table;
                 CONTINUE;
@@ -379,15 +395,34 @@ LOOP
             v_sql = format('ALTER SUBSCRIPTION %I REFRESH PUBLICATION', v_row.subscription_refresh);
             RAISE DEBUG '%', v_sql;
             EXECUTE v_sql;
-            PERFORM array_append(v_sub_refresh_done, v_row.subscription_refresh);
+            v_sub_refresh_done := array_append(v_sub_refresh_done, v_row.subscription_refresh);
         END IF;
     END IF;
+
+    EXCEPTION WHEN OTHERS THEN
+        GET STACKED DIAGNOSTICS ex_message = MESSAGE_TEXT,
+                                ex_context = PG_EXCEPTION_CONTEXT,
+                                ex_detail = PG_EXCEPTION_DETAIL,
+                                ex_hint = PG_EXCEPTION_HINT;
+        -- The subtransaction rolled back the partitions this set made or dropped
+        v_create_count := v_set_create_count;
+        v_drop_count := v_set_drop_count;
+        v_set_failed := true;
+        IF v_jobmon_schema IS NOT NULL THEN
+            v_set_step_id := add_step(v_job_id, format('Maintenance skipped for partition set: %s', v_row.parent_table));
+            PERFORM update_step(v_set_step_id, 'CRITICAL', 'ERROR: '||coalesce(ex_message,'unknown'));
+        END IF;
+        RAISE WARNING 'pg_partman maintenance skipped partition set for parent table %: %
+CONTEXT: %
+DETAIL: %
+HINT: %', v_row.parent_table, ex_message, ex_context, ex_detail, ex_hint;
+    END;
 
 END LOOP; -- end of main loop through part_config
 
 IF v_jobmon_schema IS NOT NULL THEN
     PERFORM update_step(v_step_id, 'OK', format('Partition maintenance finished. %s partitions made. %s partitions dropped.', v_create_count, v_drop_count));
-    IF v_step_overflow_id IS NOT NULL THEN
+    IF v_step_overflow_id IS NOT NULL OR v_set_failed THEN
         PERFORM fail_job(v_job_id);
     ELSE
         PERFORM close_job(v_job_id);
