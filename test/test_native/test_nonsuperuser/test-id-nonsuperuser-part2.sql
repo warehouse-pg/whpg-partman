@@ -23,6 +23,9 @@ END IF;
 END $pg11_check$;
 
 SELECT plan(58);
+CREATE SCHEMA partman_test;
+CREATE ROLE partman_basic;
+CREATE ROLE partman_revoke;
 
 CREATE TABLE partman_test.fk_test_reference (col2 text unique not null);
 INSERT INTO partman_test.fk_test_reference VALUES ('stuff');
@@ -36,7 +39,7 @@ CREATE TABLE partman_test.undo_taptest (LIKE partman_test.id_taptest_table INCLU
 -- Template table
 CREATE TABLE partman_test.template_id_taptest_table (LIKE partman_test.id_taptest_table);
 -- Regular unique indexes do not work on native in PG11 if the partition key isn't included
-CREATE UNIQUE INDEX ON partman_test.template_id_taptest_table (col4);
+CREATE UNIQUE INDEX ON partman_test.template_id_taptest_table (col1, col4);
 GRANT SELECT,INSERT,UPDATE ON partman_test.id_taptest_table TO partman_basic, PUBLIC;
 GRANT ALL ON partman_test.id_taptest_table TO partman_revoke;
 

@@ -11,6 +11,7 @@ BEGIN;
 SELECT set_config('search_path','partman, public',false);
 
 SELECT plan(54);
+CREATE SCHEMA partman_test;
 
 CREATE TABLE partman_test.time_taptest_table (col1 serial, col2 text, col3 timestamp NOT NULL DEFAULT now()) PARTITION BY RANGE (col3);
 CREATE TABLE partman_test.time_taptest_undo (LIKE partman_test.time_taptest_table);
