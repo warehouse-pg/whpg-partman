@@ -30,8 +30,10 @@ CREATE TABLE partman_test.undo_taptest (LIKE partman_test.time_taptest_table INC
 
 CREATE INDEX ON partman_test.time_taptest_table (col3);
 
-GRANT SELECT,INSERT,UPDATE ON partman_test.time_taptest_table TO partman_basic;
-GRANT ALL ON partman_test.time_taptest_table TO partman_revoke;
+-- WHPG: GRANT/REVOKE on a partitioned table also applies to its existing child tables.
+--       ONLY keeps it on the parent, which is what the privilege checks in this test expect.
+GRANT SELECT,INSERT,UPDATE ON ONLY partman_test.time_taptest_table TO partman_basic;
+GRANT ALL ON ONLY partman_test.time_taptest_table TO partman_revoke;
 
 SELECT create_partition('partman_test.time_taptest_table', 'col3', '30 seconds', p_template_table := 'partman_test.time_taptest_table_template');
 -- Must run_maintenance because when interval time is between 1 hour and 1 minute since the first partition name done by above is always the nearest hour rounded down
@@ -228,7 +230,7 @@ SELECT results_eq('SELECT count(*)::int FROM partman_test.time_taptest_table_p'|
     ARRAY[10], 'Check count from time_taptest_table_p'||to_char(date_trunc('minute', CURRENT_TIMESTAMP) +
                 '30sec'::interval * floor(date_part('minute', CURRENT_TIMESTAMP) / 30.0), 'YYYYMMDD_HH24MISS'));
 
-REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON partman_test.time_taptest_table FROM partman_revoke;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON ONLY partman_test.time_taptest_table FROM partman_revoke;
 INSERT INTO partman_test.time_taptest_table (col1, col3) VALUES (generate_series(11,20), CURRENT_TIMESTAMP + '30 secs'::interval);
 INSERT INTO partman_test.time_taptest_table (col1, col3) VALUES (generate_series(21,25), CURRENT_TIMESTAMP + '60 secs'::interval);
 INSERT INTO partman_test.time_taptest_table (col1, col3) VALUES (generate_series(26,30), CURRENT_TIMESTAMP + '90 secs'::interval);
@@ -375,8 +377,8 @@ SELECT table_privs_are('partman_test', 'time_taptest_table_p'||to_char(date_trun
     ARRAY['SELECT'], 'Check partman_revoke privileges of time_taptest_table_p'||to_char(date_trunc('minute', CURRENT_TIMESTAMP) +
                 '30sec'::interval * floor(date_part('minute', CURRENT_TIMESTAMP) / 30.0)+'270 secs'::interval, 'YYYYMMDD_HH24MISS'));
 
-GRANT DELETE ON partman_test.time_taptest_table TO partman_basic;
-REVOKE ALL ON partman_test.time_taptest_table FROM partman_revoke;
+GRANT DELETE ON ONLY partman_test.time_taptest_table TO partman_basic;
+REVOKE ALL ON ONLY partman_test.time_taptest_table FROM partman_revoke;
 ALTER TABLE partman_test.time_taptest_table OWNER TO partman_owner;
 
 UPDATE part_config SET premake = 6 WHERE parent_table = 'partman_test.time_taptest_table';

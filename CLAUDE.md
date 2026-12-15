@@ -56,7 +56,10 @@ in `test/README_test.md`; the essentials:
   - `test/not_working_yet/` — known-broken/in-progress tests, not expected to pass.
 - CI for this fork lives in `EnterpriseDB/whpg-extensions-packaging` (`pg_partman-release.yaml`): it builds
   the rpm against WarehousePG, installs into the `partman` schema and runs `pg_prove` over the top-level
-  `test` folder only. Upstream's GitHub workflows (PostgreSQL 14–18 matrix, PGXN release) are removed here.
+  `test` folder and over every sub-folder except `test_bgw` and `not_working_yet`, with GPORCA and with the
+  Postgres planner. The sub-folder setup (roles to connect as, the `CALL`s between procedure parts, a second
+  database with pg_partman in `public`, the tablespace) is in `smoke-tests/pg_partman-tests.bash` there.
+  Upstream's GitHub workflows (PostgreSQL 14–18 matrix, PGXN release) are removed here.
 
 ## Architecture
 

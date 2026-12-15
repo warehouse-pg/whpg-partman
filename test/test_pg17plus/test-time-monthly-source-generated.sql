@@ -187,7 +187,14 @@ SELECT has_table('partman_retention_test', 'time_taptest_table_p'||to_char(date_
     'Check time_taptest_table_'||to_char(date_trunc('month', CURRENT_TIMESTAMP)-'3 month'::interval, 'YYYYMMDD')||' got moved to new schema');
 
 SELECT undo_partition('partman_test.time_taptest_table', p_loop_count => 20, p_target_table := 'partman_test.undo_taptest', p_keep_table := false, p_ignored_columns := ARRAY['col1'] );
-SELECT results_eq('SELECT count(*)::int FROM partman_test.undo_taptest', ARRAY[91], 'Check count from target table after undo');
+-- What is left after the retention above: the source rows (one per day up to now) of the current month and
+-- the two months before it, plus the 5 rows inserted into the future. How many days that is depends on the
+-- date the test runs on, so count them instead of expecting a fixed number.
+SELECT results_eq('SELECT count(*)::int FROM partman_test.undo_taptest',
+    ARRAY[(SELECT count(*)::int + 5
+           FROM generate_series(CURRENT_TIMESTAMP-'12 months'::interval, CURRENT_TIMESTAMP, '1 day'::interval) AS source_day
+           WHERE source_day >= date_trunc('month', CURRENT_TIMESTAMP) - '2 months'::interval)],
+    'Check count from target table after undo');
 SELECT hasnt_table('partman_test', 'time_taptest_table_p'||to_char(date_trunc('month', CURRENT_TIMESTAMP), 'YYYYMMDD'),
     'Check time_taptest_table_'||to_char(date_trunc('month', CURRENT_TIMESTAMP), 'YYYYMMDD')||' does not exist');
 SELECT hasnt_table('partman_test', 'time_taptest_table_p'||to_char(date_trunc('month', CURRENT_TIMESTAMP)-'1 month'::interval, 'YYYYMMDD'),

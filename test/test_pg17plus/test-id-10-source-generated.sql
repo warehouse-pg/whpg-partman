@@ -15,7 +15,9 @@ CREATE SCHEMA partman_test;
 CREATE SCHEMA partman_source;
 
 CREATE TABLE partman_test.id_taptest_table
-    (col1 bigint PRIMARY KEY NOT NULL GENERATED ALWAYS AS IDENTITY
+    -- WHPG: a sequence hands its values to each segment in batches (CACHE 20 by default), so the identity
+    --       values would not be 1, 2, 3... and the rows would not land in the child tables this test expects.
+    (col1 bigint PRIMARY KEY NOT NULL GENERATED ALWAYS AS IDENTITY (CACHE 1)
         , col2 text not null default 'stuff'
         , col3 timestamptz DEFAULT now()
         , col4 text)
