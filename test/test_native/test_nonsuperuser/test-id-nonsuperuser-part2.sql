@@ -23,9 +23,6 @@ END IF;
 END $pg11_check$;
 
 SELECT plan(58);
-CREATE SCHEMA partman_test;
-CREATE ROLE partman_basic;
-CREATE ROLE partman_revoke;
 
 CREATE TABLE partman_test.fk_test_reference (col2 text unique not null);
 INSERT INTO partman_test.fk_test_reference VALUES ('stuff');
