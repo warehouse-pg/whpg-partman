@@ -34,10 +34,8 @@ CREATE TABLE partman_test.id_taptest_table
         , CONSTRAINT test_native_fk FOREIGN KEY (col2) REFERENCES partman_test.fk_test_reference(col2) )
     PARTITION BY RANGE (col1);
 CREATE TABLE partman_test.undo_taptest (LIKE partman_test.id_taptest_table INCLUDING ALL);
--- WHPG: GRANT/REVOKE on a partitioned table also applies to its existing child tables.
---       ONLY keeps it on the parent, which is what the privilege checks in this test expect.
-GRANT SELECT,INSERT,UPDATE ON ONLY partman_test.id_taptest_table TO partman_basic, PUBLIC;
-GRANT ALL ON ONLY partman_test.id_taptest_table TO partman_revoke;
+GRANT SELECT,INSERT,UPDATE ON partman_test.id_taptest_table TO partman_basic, PUBLIC;
+GRANT ALL ON partman_test.id_taptest_table TO partman_revoke;
 -- Template table
 CREATE UNLOGGED TABLE partman_test.template_id_taptest_table (LIKE partman_test.id_taptest_table);
 
@@ -106,6 +104,8 @@ SELECT is_empty('SELECT * FROM ONLY partman_test.id_taptest_table_default', 'Che
 SELECT results_eq('SELECT count(*)::int FROM partman_test.id_taptest_table', ARRAY[9], 'Check count from parent table');
 SELECT results_eq('SELECT count(*)::int FROM partman_test.id_taptest_table_p3000000000', ARRAY[9], 'Check count from id_taptest_table_p3000000000');
 
+-- WHPG: GRANT/REVOKE on a partitioned table also applies to its existing child tables.
+--       ONLY keeps it on the parent, which is what the privilege checks in this test expect.
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON ONLY partman_test.id_taptest_table FROM partman_revoke, PUBLIC;
 
 SELECT run_maintenance();

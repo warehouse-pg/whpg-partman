@@ -22,11 +22,9 @@ CREATE TABLE partman_test.time_taptest_table (
     , col3 timestamptz NOT NULL DEFAULT now())
     PARTITION BY RANGE (col3);
 CREATE TABLE partman_test.time_taptest_table_template (LIKE partman_test.time_taptest_table INCLUDING ALL);
--- WHPG: GRANT/REVOKE on a partitioned table also applies to its existing child tables.
---       ONLY keeps it on the parent, which is what the privilege checks in this test expect.
-GRANT SELECT,INSERT,UPDATE ON ONLY partman_test.time_taptest_table TO partman_basic;
+GRANT SELECT,INSERT,UPDATE ON partman_test.time_taptest_table TO partman_basic;
 ALTER TABLE partman_test.time_taptest_table_template ADD PRIMARY KEY (col1);
-GRANT ALL ON ONLY partman_test.time_taptest_table TO partman_revoke;
+GRANT ALL ON partman_test.time_taptest_table TO partman_revoke;
 CREATE TABLE partman_test.undo_taptest (LIKE partman_test.time_taptest_table INCLUDING ALL);
 
 SELECT partman.create_partition(
@@ -144,6 +142,8 @@ SELECT results_eq('SELECT count(*)::int FROM partman_test.time_taptest_table', A
 SELECT results_eq('SELECT count(*)::int FROM partman_test.time_taptest_table_p'||to_char(CURRENT_TIMESTAMP, 'YYYYMMDD'),
     ARRAY[10], 'Check count from time_taptest_table_p'||to_char(CURRENT_TIMESTAMP, 'YYYYMMDD'));
 
+-- WHPG: GRANT/REVOKE on a partitioned table also applies to its existing child tables.
+--       ONLY keeps it on the parent, which is what the privilege checks in this test expect.
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON ONLY partman_test.time_taptest_table FROM partman_revoke;
 INSERT INTO partman_test.time_taptest_table (col1, col3) VALUES (generate_series(11,20), CURRENT_TIMESTAMP + '1 day'::interval);
 INSERT INTO partman_test.time_taptest_table (col1, col3) VALUES (generate_series(21,25), CURRENT_TIMESTAMP + '2 days'::interval);
