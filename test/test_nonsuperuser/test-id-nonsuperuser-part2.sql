@@ -27,7 +27,8 @@ CREATE TABLE partman_test.undo_taptest (LIKE partman_test.id_taptest_table INCLU
 -- Template table
 CREATE TABLE partman_test.template_id_taptest_table (LIKE partman_test.id_taptest_table);
 -- Regular unique indexes do not work on native in PG11 if the partition key isn't included
-CREATE UNIQUE INDEX ON partman_test.template_id_taptest_table (col4);
+-- WHPG: a UNIQUE index must contain all columns of the table's distribution key (col1)
+CREATE UNIQUE INDEX ON partman_test.template_id_taptest_table (col1, col4);
 GRANT SELECT,INSERT,UPDATE ON partman_test.id_taptest_table TO partman_basic, PUBLIC;
 GRANT ALL ON partman_test.id_taptest_table TO partman_revoke;
 
@@ -73,7 +74,9 @@ SELECT is_empty('SELECT * FROM partman_test.id_taptest_table_default', 'Check th
 SELECT results_eq('SELECT count(*)::int FROM partman_test.id_taptest_table', ARRAY[9], 'Check count from parent table');
 SELECT results_eq('SELECT count(*)::int FROM partman_test.id_taptest_table_p0', ARRAY[9], 'Check count from id_taptest_table_p0');
 
-REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON partman_test.id_taptest_table FROM partman_revoke, PUBLIC;
+-- WHPG: GRANT/REVOKE on a partitioned table also applies to its existing child tables.
+--       ONLY keeps it on the parent, which is what the privilege checks in this test expect.
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON ONLY partman_test.id_taptest_table FROM partman_revoke, PUBLIC;
 
 SELECT run_maintenance();
 INSERT INTO partman_test.id_taptest_table (col1, col4) VALUES (generate_series(10,25), 'stuff'||generate_series(10,25));
